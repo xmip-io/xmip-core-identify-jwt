@@ -3,7 +3,7 @@ name = "xmip-core-identify-jwt"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-identify-jwt"
+repository = "https://github.com/xmip-io/xmip-core-identify-jwt"
 description = "Identify by jwt: reads a bearer token's subject, unverified, from the connection or from the content, with the token riding as proof for the second gate. A xmip-core-identify technology."
 publish.workspace = true
 
