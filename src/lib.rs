@@ -115,7 +115,7 @@ impl Jwt {
 
 impl TransportIdentifier for Jwt {
     fn mechanism(&self) -> Mechanism {
-        xcore::mechanism::jwt()
+        identify::mechanism::jwt()
     }
 
     fn identify(&self, arrival: &StreamArrival<'_>) -> Result<Option<Presented>, IdentifyError> {
