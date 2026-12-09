@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// A Party's bytes and text are read here: every offset, length and index is
+// checked and refused when it does not fit, never wrapped or a panic.
+#![warn(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 //! Identify by jwt: a JSON Web Token's subject, read and not verified.
 //!
@@ -55,7 +58,7 @@ pub const ISSUER: &str = "jwt.issuer";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Jwt {
     property: String,
-    scheme: Option<String>,
+    scheme: Option<&'static str>,
     claim: String,
 }
 
@@ -65,7 +68,7 @@ impl Jwt {
     pub fn bearer() -> Self {
         Self {
             property: HTTP_AUTHORIZATION.to_string(),
-            scheme: Some("Bearer".to_string()),
+            scheme: Some("Bearer"),
             claim: "sub".to_string(),
         }
     }
@@ -90,7 +93,7 @@ impl Jwt {
 
     /// The token the property carries, where it carries one under the scheme.
     fn token<'a>(&self, raw: &'a str) -> Option<&'a str> {
-        jwt::carried(raw, self.scheme.as_deref())
+        jwt::carried(raw, self.scheme)
     }
 
     fn present(&self, token: &str) -> Result<Presented, IdentifyError> {
