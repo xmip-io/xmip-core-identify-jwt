@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// A Party's bytes and text are read here: every offset, length and index is
+// checked and refused when it does not fit, never wrapped or a panic.
+#![warn(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 //! Identify by jwt: a JSON Web Token's subject, read and not verified.
 //!
@@ -55,7 +58,7 @@ pub const ISSUER: &str = "jwt.issuer";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Jwt {
     property: String,
-    scheme: Option<String>,
+    scheme: Option<&'static str>,
     claim: String,
 }
 
@@ -65,7 +68,7 @@ impl Jwt {
     pub fn bearer() -> Self {
         Self {
             property: HTTP_AUTHORIZATION.to_string(),
-            scheme: Some("Bearer".to_string()),
+            scheme: Some("Bearer"),
             claim: "sub".to_string(),
         }
     }
@@ -90,7 +93,7 @@ impl Jwt {
 
     /// The token the property carries, where it carries one under the scheme.
     fn token<'a>(&self, raw: &'a str) -> Option<&'a str> {
-        jwt::carried(raw, self.scheme.as_deref())
+        jwt::carried(raw, self.scheme)
     }
 
     fn present(&self, token: &str) -> Result<Presented, IdentifyError> {
@@ -210,8 +213,8 @@ mod tests {
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/in", &properties);
 
         let claim = TransportIdentifier::identify(&Jwt::bearer(), &arrival)
-            .expect("read")
-            .expect("a claim");
+            .expect("the token should be read")
+            .expect("the token should carry a claim");
 
         assert_eq!(claim.value, "party-x");
         assert_eq!(claim.established, Established::Passed);
@@ -232,7 +235,7 @@ mod tests {
 
             assert!(
                 TransportIdentifier::identify(&Jwt::bearer(), &arrival)
-                    .expect("read")
+                    .expect("the token should be read")
                     .is_none(),
                 "{value}"
             );
@@ -245,7 +248,7 @@ mod tests {
 
         assert!(
             TransportIdentifier::identify(&Jwt::bearer(), &arrival)
-                .expect("read")
+                .expect("the token should be read")
                 .is_none()
         );
     }
@@ -255,8 +258,8 @@ mod tests {
         let properties = authorization("Bearer e30.b!!.aQ");
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/in", &properties);
 
-        let failure =
-            TransportIdentifier::identify(&Jwt::bearer(), &arrival).expect_err("not base64url");
+        let failure = TransportIdentifier::identify(&Jwt::bearer(), &arrival)
+            .expect_err("a token that is not base64url should be refused");
 
         assert!(failure.message.contains("base64url"), "{failure}");
     }
@@ -268,7 +271,7 @@ mod tests {
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/in", &properties);
 
         let failure = TransportIdentifier::identify(&Jwt::bearer().claiming("client_id"), &arrival)
-            .expect_err("no claim");
+            .expect_err("a token without the claim should be refused");
 
         assert!(failure.message.contains("`client_id`"), "{failure}");
     }
@@ -283,8 +286,8 @@ mod tests {
             &Jwt::in_property("http.header.x-id-token").claiming("azp"),
             &arrival,
         )
-        .expect("read")
-        .expect("a claim");
+        .expect("the token should be read")
+        .expect("the token should carry a claim");
 
         assert_eq!(claim.value, "orders-client");
     }
@@ -294,8 +297,8 @@ mod tests {
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/in", &properties);
 
         TransportIdentifier::identify(&Jwt::bearer(), &arrival)
-            .expect("read")
-            .expect("a claim")
+            .expect("the token should be read")
+            .expect("the token should carry a claim")
     }
 
     fn principals(claim: &Presented) -> Vec<(&str, &str)> {
@@ -365,8 +368,8 @@ mod tests {
             &Jwt::bearer(),
             &message(minted.as_bytes(), Some(MEDIA_TYPE)),
         )
-        .expect("read")
-        .expect("a claim");
+        .expect("the token should be read")
+        .expect("the token should carry a claim");
 
         assert_eq!(claim.value, "party-x");
         assert_eq!(claim.proof(evidence::JWT_TOKEN), Some(minted.as_str()));
@@ -376,13 +379,13 @@ mod tests {
     fn content_that_is_not_a_token_presents_nothing_unless_it_said_it_was_one() {
         assert!(
             MessageIdentifier::identify(&Jwt::bearer(), &message(b"<order/>", None))
-                .expect("read")
+                .expect("the token should be read")
                 .is_none()
         );
 
         let failure =
             MessageIdentifier::identify(&Jwt::bearer(), &message(b"<order/>", Some(MEDIA_TYPE)))
-                .expect_err("declared and not a token");
+                .expect_err("a section declared a token and not one should be refused");
 
         assert!(failure.message.contains("not a compact token"), "{failure}");
     }
@@ -394,7 +397,7 @@ mod tests {
 
         assert!(
             TransportIdentifier::identify(&Jwt::bearer(), &arrival)
-                .expect("read")
+                .expect("the token should be read")
                 .is_none()
         );
     }
